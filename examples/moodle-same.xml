@@ -1,0 +1,44 @@
+<?xml version="1.0" ?>
+<quiz>
+  <question type="category">
+    <category>
+      <text>$course$/top</text>
+    </category>
+  </question>
+  <question type="multichoice">
+    <name>
+      <text>Demo 2</text>
+    </name>
+    <questiontext format="html">
+      <text>&lt;p&gt;Pick even numbers &amp;amp; avoid odd numbers.&lt;/p&gt;</text>
+    </questiontext>
+    <single>false</single>
+    <answer fraction="-50" format="html">
+      <text>&lt;p&gt;Five&lt;/p&gt;</text>
+    </answer>
+    <answer fraction="50" format="html">
+      <text>&lt;p&gt;Four&lt;/p&gt;</text>
+    </answer>
+    <answer fraction="50" format="html">
+      <text>&lt;p&gt;Two&lt;/p&gt;</text>
+    </answer>
+  </question>
+  <question type="multichoice">
+    <name>
+      <text>Demo 1</text>
+    </name>
+    <questiontext format="html">
+      <text>&lt;p&gt;Pick a primary colour of light.&lt;/p&gt;</text>
+    </questiontext>
+    <single>true</single>
+    <answer fraction="0" format="html">
+      <text>&lt;p&gt;Yellow&lt;/p&gt;</text>
+    </answer>
+    <answer fraction="0" format="html">
+      <text>&lt;p&gt;Cyan&lt;/p&gt;</text>
+    </answer>
+    <answer fraction="100" format="html">
+      <text>&lt;p&gt;Red&lt;/p&gt;</text>
+    </answer>
+  </question>
+</quiz>
