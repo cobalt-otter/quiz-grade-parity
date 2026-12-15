@@ -1,8 +1,10 @@
 """Read a deliberately small, explicit subset of the two export formats."""
 import re
+import unicodedata
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from fractions import Fraction
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -23,6 +25,8 @@ def require(check, reason):
 def load(path):
     with Path(path).open("rb") as stream:
         data = stream.read(MAX_BYTES + 1)
+    require(not data.startswith((b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")),
+            "ZIP archive: unzip the export first and select the assessment XML or Moodle XML file")
     require(len(data) <= MAX_BYTES, "file exceeds 8 MiB")
     xml = data.decode("utf-8-sig")
     require("\0" not in xml and not re.search(r"<!\s*(DOCTYPE|ENTITY)", xml, re.I),
@@ -78,6 +82,9 @@ def plain(node, fmt):
     if fmt == "html":
         parser = Plain()
         try:
+            # HTMLParser silently drops some damaged references or replaces them with U+FFFD.
+            for ref in re.finditer(r"&#(?:[0-9]+|[xX][0-9a-fA-F]+)", value):
+                require(unescape(ref[0]) not in {"", "\ufffd"}, "invalid HTML character reference")
             parser.feed(value)
             parser.close()
         except (AssertionError, OverflowError, ValueError) as error:
@@ -90,7 +97,7 @@ def plain(node, fmt):
         require(fmt == "plain_text", "unsupported text format")
     value = " ".join(value.split())
     require(value, "empty text")
-    return value
+    return unicodedata.normalize("NFC", value)
 
 
 def one(node, tag):
@@ -247,8 +254,11 @@ def canvas(item, result):
         options[ident] = material(option)
     require(len(options) >= 2 and len(set(options.values())) == len(options),
             "missing or duplicate option text")
-    require(sum(1 for _ in item.iter("setvar")) == 1 and
-            sum(1 for _ in item.iter("resprocessing")) == 1, "unexpected scoring structure")
+    # Feedback is the only subtree outside the closed question and scoring grammar.
+    for feedback in item.findall("itemfeedback"):
+        require(not any(n.tag in {"resprocessing", "outcomes", "decvar", "respcondition",
+                                  "conditionvar", "setvar"} for n in feedback.iter()),
+                "unexpected scoring structure in itemfeedback")
     key = canvas_key(item, rid, set(options), single)
     # Classic interprets this export pattern as a key, not an all-or-nothing QTI rule.
     result.weights = {text: Fraction(1 if ident in key else (0 if single else -1), len(key))
@@ -257,6 +267,7 @@ def canvas(item, result):
 
 def moodle_text(node):
     text = one(node, "text")
+    attrs(text)
     require(not node.findall("file"), "file attachment")
     return plain(text, node.get("format", "html"))
 
@@ -312,7 +323,8 @@ def read(path, side) -> List[Item]:
         attrs(root)
         children(root, "question")
         require(len(list(root.iter("question"))) == len(root), "nested Moodle question")
-        nodes = [n for n in root if n.get("type") != "category"]
+        nodes = [n for n in root if n.get("type") != "category" or
+                 any(field.tag in {"questiontext", "single", "answer"} for field in n.iter())]
     require(nodes, "no questions found")
     results = []
     for index, node in enumerate(nodes, 1):
@@ -322,6 +334,7 @@ def read(path, side) -> List[Item]:
                 result.stem = material(one(node, "presentation"))
                 canvas(node, result)
             else:
+                require(node.get("type") != "category", "category contains question or answer fields")
                 result.stem = moodle_text(one(node, "questiontext"))
                 moodle(node, result)
         except Unsupported as error:

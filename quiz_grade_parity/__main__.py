@@ -1,81 +1,35 @@
 """Exhaustive one-response comparison, with a deterministic first witness."""
 import argparse
 import json
+import sys
 from collections import defaultdict
-from fractions import Fraction
-from itertools import combinations
+from pathlib import Path
 from xml.etree.ElementTree import ParseError
 
 from .inputs import Unsupported, read
+from .scoring import EPS, LIMIT, compare, grade
 
-EPS = Fraction(1, 1_000_000)
-LIMIT = 12
 SCOPE = ("Canvas Classic Quizzes only (user-confirmed origin) vs Moodle multichoice. "
          "Normalized single attempt. Empty multiple response modeled as zero.")
-
-
-def grade(item, selected):
-    score = sum((item.weights[text] for text in selected), Fraction(0))
-    if item.mode == "multiple":
-        score = max(Fraction(0), min(Fraction(1), score))
-    state = "wrong" if score < EPS else "full" if score > 1 - EPS else "partial"
-    return score, state
-
-
-def compare(stem, left, right):
-    row = dict(question=stem, canvas=[q.label for q in left], moodle=[q.label for q in right],
-               status="unsupported", combinations=0, differences=None)
-    issues = [f"{q.label}: {q.issue}" for q in left + right if q.issue]
-    for name, group in (("canvas", left), ("moodle", right)):
-        if not group:
-            issues.append(f"missing {name} question")
-        elif len(group) > 1:
-            issues.append(f"ambiguous {name} question stem")
-    if issues:
-        return dict(row, issues=issues)
-    a, b = left[0], right[0]
-    if a.mode != b.mode:
-        return dict(row, issues=[f"mode changed: Canvas {a.mode}, Moodle {b.mode}"])
-    row["mode"] = a.mode
-    if a.weights.keys() != b.weights.keys():
-        return dict(row, issues=["different option texts"],
-                    canvas_only=sorted(a.weights.keys() - b.weights.keys()),
-                    moodle_only=sorted(b.weights.keys() - a.weights.keys()))
-    options = sorted(a.weights)
-    if a.mode == "multiple" and len(options) > LIMIT:
-        return dict(row, issues=[f"more than {LIMIT} multiple-answer options"])
-    row.update(status="same", differences=0, full_credit_changes=0, other_score_changes=0,
-               state_changes=0, examples={})
-    sizes = [1] if a.mode == "single" else range(len(options) + 1)
-    for size in sizes:
-        for selected in combinations(options, size):
-            row["combinations"] += 1
-            x, xs = grade(a, selected)
-            y, ys = grade(b, selected)
-            if xs == ys and abs(x - y) <= EPS:
-                continue
-            kind = "full_credit_changes" if (xs == "full") != (ys == "full") else "other_score_changes"
-            row["status"] = "different"
-            row["differences"] += 1
-            row[kind] += 1
-            row["state_changes"] += int(xs != ys)
-            if kind not in row["examples"]:
-                row["examples"][kind] = dict(selected=list(selected),
-                                             canvas=dict(score=float(x), state=xs),
-                                             moodle=dict(score=float(y), state=ys))
-    return row
+PROGRAM = "python3 -m quiz_grade_parity"
+EXAMPLE = PROGRAM + " examples/canvas.xml examples/moodle-changed.xml"
 
 
 def report(args):
     groups = defaultdict(lambda: ([], []))
     errors = []
-    for i, side in enumerate(("canvas", "moodle")):
+    for i, (side, path, hint) in enumerate((
+        ("canvas", args.canvas, "First file: use the Canvas Classic assessment XML export."),
+        ("moodle", args.moodle, "Second file: use the Moodle XML bank exported after import."),
+    )):
         try:
-            for item in read(getattr(args, side), side):
+            for item in read(path, side):
                 groups[item.stem or item.label + "\x00"][i].append(item)
         except (OSError, ParseError, UnicodeError, Unsupported) as error:
-            errors.append(f"{side}: {error}")
-    rows = [compare(stem.rstrip("\x00"), *pair) for stem, pair in groups.items()]
+            detail = error.strerror if isinstance(error, OSError) else str(error)
+            errors.append(f"{side} {Path(path).name!r}: {detail}. {hint}")
+    # An unreadable file gives no evidence about which questions are missing.
+    rows = [] if errors else [compare(stem.rstrip("\x00"), *pair) for stem, pair in groups.items()]
     code = 2 if errors or any(r["status"] == "unsupported" for r in rows) else int(
         any(r["status"] == "different" for r in rows))
     return dict(scope=SCOPE, tolerance=float(EPS), errors=errors, questions=rows, exit_code=code)
@@ -102,11 +56,21 @@ def render(data):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=SCOPE, epilog=
-        "Exit 0: same. 1: different. 2: unsupported or invalid input takes precedence.")
+    parser = argparse.ArgumentParser(
+        prog=PROGRAM, description=SCOPE, allow_abbrev=False,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=("Try this from the repository root (expect exit 1)\n"
+                f"  {EXAMPLE}\n\n"
+                "0  All compared grades agree.\n"
+                "1  Grading differs.\n"
+                "2  Review unsupported questions or file errors."),
+    )
     parser.add_argument("canvas", help="unpacked Classic assessment XML")
     parser.add_argument("moodle", help="Moodle question bank XML re-export")
     parser.add_argument("--json", action="store_true", help="write a JSON report")
+    if len(sys.argv) == 1:
+        parser.print_help(sys.stderr)
+        return 2
     args = parser.parse_args()
     data = report(args)
     if args.json:
@@ -117,4 +81,5 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
     raise SystemExit(main())
