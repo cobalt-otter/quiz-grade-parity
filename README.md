@@ -1,6 +1,6 @@
 # Quiz Grade Parity
 
-**Would the same selections earn the same credit after migration?** Compare a Canvas **Classic Quizzes** assessment with a question bank exported back out of Moodle. The offline CLI enumerates answers and shows the smallest selections that expose grading changes. It does no conversion or import validation.
+**Would the same selections earn the same credit after migration?** Compare a Canvas **Classic Quizzes** assessment with a question bank exported back out of Moodle. The offline CLI checks all possible answers and shows the smallest selections that expose grading changes. It does no conversion or import validation.
 
 [中文快速开始](#中文快速开始) · [Scoring references and related tools](docs/research.md) · [MIT](LICENSE)
 
@@ -54,10 +54,13 @@ python3 -m quiz_grade_parity canvas.xml moodle.xml --json > report.json
 
 保存报告时请使用新文件名。命令行的 `>` 会在检查开始前清空已有文件。任一输入文件无法读取时，报告列出文件错误，`questions` 为空。
 
-先检查文件级 `errors` 和题目级 `issues`，再根据 `examples` 中最少的选项组合到测验预览中复核。报告含题干和选项，请妥善保存。工具按唯一题干和选项文本配对，忽略顺序，按 Unicode NFC 规范化，区分大小写。单选逐项检查，多选最多 12 项，枚举所有子集。空集只作零分基线。多选按 Canvas 的“选对数减选错数，最低为零，再除以正确选项总数”与 Moodle 的“各项分数求和，限制在 0 到 1”比较。归一化分数容差为百万分之一，判定等级变化始终报告。仅比较单题一次作答，不涉及总分权重或重试。输入须为 UTF-8，每个文件最多 8 MiB。未知规则、重复文本、富媒体和题型变化均无法判定。
+先检查文件级 `errors` 和题目级 `issues`，再根据 `examples` 中最少的选项组合到测验预览中复核。报告含题干和选项，请妥善保存。工具按唯一题干和选项文本配对，忽略顺序，按 Unicode NFC 规范化，区分大小写。多选最多 12 项。各选项的精确权重全部相同时，可直接确认所有组合得分一致。只要有一项权重不同，单选就逐项检查，多选则枚举所有子集。空集只作零分基线。
+
+多选按 Canvas 的“选对数减选错数，最低为零，再除以正确选项总数”与 Moodle 的“各项分数求和，限制在 0 到 1”比较。归一化分数容差为百万分之一，判定等级变化始终报告。仅比较单题一次作答，不涉及总分权重或重试。输入须为 UTF-8，每个文件最多 8 MiB。未知规则、重复文本、富媒体和题型变化均无法判定。
 
 ## Comparison rules and limits
 
+- **Coverage** counts every possible selection. When all corresponding weights are exactly equal, every selection has the same score on both sides. If any weight differs, even within tolerance, the checker evaluates every selection individually.
 - **Matching** uses case-sensitive, unique stems and unique option text, independent of order. Text is normalized to Unicode NFC and whitespace runs collapse. HTML entities and simple attribute-free `div`, `p`, `br`, `span`, `b`, `i`, `em`, `strong`, `u` are supported in HTML text. Formatting distinctions disappear. Media, duplicate text, changed options and mode switches require review. Moodle category markers are skipped.
 - **Canvas** requires one flat section with explicit `multiple_choice_question` or `multiple_answers_question` metadata. A single scoring condition must set SCORE to 100 on an exact key. For multiple answers the AND must cover every ID exactly once, with distractors negated. This identifies the answer key. Classic awards `max(0, correct selected − incorrect selected) / number of correct options`. A single choice earns 1 or 0. New Quizzes, generic QTI, question groups and custom formulas are outside scope. XML alone cannot verify origin.
 - **Moodle** targets the core 4.5 multichoice model. Single choices retain their signed fraction. Multiple choices sum the percentages and clamp the normalized result to [0, 1]. The supported decimal percentages range from −100 to 100 with up to 12 decimal places. Each single option or every subset of up to 12 multiple options is checked. The empty subset is a zero baseline only, without predicting how unanswered attempts are recorded.

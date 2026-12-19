@@ -285,8 +285,9 @@ def moodle(item, result):
         require(len(list(item.iter(tag))) == len(item.findall(tag)), f"nested {tag}")
     flag = one(item, "single")
     attrs(flag)
-    require(not len(flag) and flag.text in {"true", "false", "1", "0"}, "unknown single flag")
-    result.mode = "single" if flag.text in {"true", "1"} else "multiple"
+    value = (flag.text or "").strip(" \t\r\n")
+    require(not len(flag) and value in {"true", "false", "1", "0"}, "unknown single flag")
+    result.mode = "single" if value in {"true", "1"} else "multiple"
     weights = {}
     for option in item.findall("answer"):
         allowed_attrs(option, "format", "fraction")

@@ -60,6 +60,11 @@ def compare(stem, left, right):
         return dict(row, issues=[f"more than {LIMIT} multiple-answer options"])
     row.update(status="same", differences=0, full_credit_changes=0, other_score_changes=0,
                state_changes=0, examples={})
+    # Identical per-option fractions give identical sums for every selection.
+    # Even tiny differences still need enumeration because they can accumulate.
+    if a.weights == b.weights:
+        row["combinations"] = 2 ** len(a.weights) if multiple else len(a.weights)
+        return row
     scale, options = _scaled_options(a, b)
     tolerance = int(EPS * scale)
     sizes = range(len(options) + 1) if multiple else [1]

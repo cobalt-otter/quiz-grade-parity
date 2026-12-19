@@ -57,6 +57,26 @@ class InputRegressions(unittest.TestCase):
                 self.assertCountEqual([q["status"] for q in data["questions"]],
                                       ["unsupported", "same", "different"])
 
+    def test_indented_single_flags_preserve_both_grading_modes(self):
+        for yes, no in (("true", "false"), ("1", "0")):
+            with self.subTest(yes=yes, no=no):
+                xml = (CHANGED.replace("<single>true</single>", f"<single>\n  {yes}\n</single>")
+                       .replace("<single>false</single>", f"<single>\t{no} </single>"))
+                data = self.pair(moodle=xml)
+                self.assertEqual(data["exit_code"], 1)
+                first, second = data["questions"]
+                self.assertEqual((first["mode"], first["combinations"]), ("single", 3))
+                self.assertEqual((second["mode"], second["differences"]), ("multiple", 3))
+
+    def test_ambiguous_single_flags_still_require_review(self):
+        for value in (" ", "tr ue", "0 1", "<text>true</text>", "true<text/>"):
+            with self.subTest(value=value):
+                xml = CHANGED.replace("<single>true</single>", f"<single>{value}</single>")
+                data = self.pair(moodle=xml)
+                self.assertEqual(data["exit_code"], 2)
+                self.assertEqual(data["questions"][0]["status"], "unsupported")
+                self.assertEqual(data["questions"][1]["differences"], 3)
+
     def test_unknown_text_attributes_cannot_override_parent(self):
         for old, new in [("<text>&lt;p&gt;Red", "<text fraction='0'>&lt;p&gt;Red"),
                          ("<text>&lt;p&gt;Pick a", "<text format='plain_text'>&lt;p&gt;Pick a")]:

@@ -8,6 +8,19 @@ from quiz_grade_parity.inputs import Item
 
 
 class ScoringRegression(unittest.TestCase):
+    def test_identical_keys_cover_all_selections_but_swapped_credits_differ(self):
+        weights = {str(i): Fraction(1 if i < 2 else -1, 2) for i in range(12)}
+        a = Item("q", "a", "multiple", weights)
+        b = Item("q", "b", "multiple", dict(reversed(list(weights.items()))))
+        row = compare("q", [a], [b])
+        self.assertEqual((row["status"], row["combinations"]), ("same", 4096))
+        self.assertEqual((row["differences"], row["examples"]), (0, {}))
+        b.weights["0"], b.weights["2"] = b.weights["2"], b.weights["0"]
+        changed = compare("q", [a], [b])
+        self.assertEqual(changed["status"], "different")
+        self.assertEqual(changed["examples"]["other_score_changes"]["selected"], ["0"])
+        self.assertEqual(changed["examples"]["full_credit_changes"]["selected"], ["0", "1"])
+
     def test_single_signed_score_tolerance_and_grade_boundaries(self):
         # One unit at the last supported digit of a Moodle percentage.
         step = Fraction(1, 10**14)
