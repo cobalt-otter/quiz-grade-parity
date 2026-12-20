@@ -2,7 +2,7 @@
 
 **Would the same selections earn the same credit after migration?** Compare a Canvas **Classic Quizzes** assessment with a question bank exported back out of Moodle. The offline CLI checks all possible answers and shows the smallest selections that expose grading changes. It does no conversion or import validation.
 
-[中文快速开始](#中文快速开始) · [Scoring references and related tools](docs/research.md) · [MIT](LICENSE)
+[中文快速开始](#中文快速开始) · [Scoring references and related tools](docs/research.md) · [MITNC-1.0](LICENSE)
 
 ## Quick start
 
@@ -74,3 +74,5 @@ python3 -m unittest -v
 ```
 
 Tested on macOS 27.2.1 arm64 with CPython 3.9.6 using synthetic XML. No live Canvas or Moodle instance was used. See [the model and its sources](docs/research.md).
+
+本分支中本项目有权授权的原创材料使用 [MITNC-1.0](LICENSE)。已发布的旧版、第三方组件和单独标注许可的快照，均保留各自的原许可。
