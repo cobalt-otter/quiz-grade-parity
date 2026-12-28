@@ -10,6 +10,7 @@ Run from the repository root with Python 3.9+ and its standard library. No insta
 
 ```sh
 python3 -m quiz_grade_parity examples/canvas.xml examples/moodle-same.xml
+python3 -m quiz_grade_parity examples/canvas.xml examples/moodle-changed.xml --markdown report.md
 python3 -m quiz_grade_parity examples/canvas.xml examples/moodle-changed.xml
 python3 -m quiz_grade_parity examples/canvas-unsupported.xml examples/moodle-changed.xml --json
 ```
@@ -76,3 +77,15 @@ python3 -m unittest -v
 Tested on macOS 27.2.1 arm64 with CPython 3.9.6 using synthetic XML. No live Canvas or Moodle instance was used. See [the model and its sources](docs/research.md).
 
 本分支中本项目有权授权的原创材料使用 [MITNC-1.0](LICENSE)。已发布的旧版、第三方组件和单独标注许可的快照，均保留各自的原许可。
+
+
+Version **1.1.0** adds a `summary` object to `--json` (`total`, `same`, `different`, `unsupported`, `total_combinations`, `total_differences`, `errors`), a `--version` flag, and an optional `--markdown NEW.md` file output (escaped Markdown table; written before stdout; existing files are never overwritten and write failure exits 2 with empty stdout). Exit codes `0`/`1`/`2` and existing JSON keys are unchanged. Single-choice scores are compared without clamping so a negative Moodle partial/penalty fraction remains distinguishable from a zero Canvas score.
+
+## 1.2.0: question-level CSV and threshold gate
+
+Add `--items-csv NEW.csv` (or both `--items-csv` and `--markdown NEW.md`) to write reports exclusively as new files using multi-target preflight and same-directory hard-link publication: existing files/symlinks are never overwritten and a failed export exits `2` with empty stdout leaving none of the requested files behind. CSV uses UTF-8 BOM, CRLF and `'` prefixes for formula-leading text. Add `--max-diff N` (non-negative integer) to exit `0` when `summary.total_differences <= N` and `1` above it; exit code `2` always wins. JSON `exit_code` matches the process exit code, and without the new flags output and exit codes are unchanged.
+
+
+## 1.3.0: JUnit XML report and summary-only stdout
+
+Add `--junit NEW.xml` to write a JUnit XML report exclusively to a new `.xml` file using the shared multi-target preflight/atomic publish/rollback pipeline (`same` rows pass, `different` emit `<failure>`, `unsupported` emit `<skipped>`; file-level input errors go to `<system-err>` with `errors="0"` while process exit stays `2`). `--max-diff` still gates the process exit code without altering real XML failure counts. Add `--summary-only` to print only the JSON `summary` object to stdout (files still keep full reports). Default outputs and exit codes without these flags are unchanged.
