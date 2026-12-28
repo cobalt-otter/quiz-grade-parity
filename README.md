@@ -10,6 +10,7 @@ Run from the repository root with Python 3.9+ and its standard library. No insta
 
 ```sh
 python3 -m quiz_grade_parity examples/canvas.xml examples/moodle-same.xml
+python3 -m quiz_grade_parity examples/canvas.xml examples/moodle-changed.xml --markdown report.md
 python3 -m quiz_grade_parity examples/canvas.xml examples/moodle-changed.xml
 python3 -m quiz_grade_parity examples/canvas-unsupported.xml examples/moodle-changed.xml --json
 ```
@@ -76,3 +77,6 @@ python3 -m unittest -v
 Tested on macOS 27.2.1 arm64 with CPython 3.9.6 using synthetic XML. No live Canvas or Moodle instance was used. See [the model and its sources](docs/research.md).
 
 本分支中本项目有权授权的原创材料使用 [MITNC-1.0](LICENSE)。已发布的旧版、第三方组件和单独标注许可的快照，均保留各自的原许可。
+
+
+Version **1.1.0** adds a `summary` object to `--json` (`total`, `same`, `different`, `unsupported`, `total_combinations`, `total_differences`, `errors`), a `--version` flag, and an optional `--markdown NEW.md` file output (escaped Markdown table; written before stdout; existing files are never overwritten and write failure exits 2 with empty stdout). Exit codes `0`/`1`/`2` and existing JSON keys are unchanged. Single-choice scores are compared without clamping so a negative Moodle partial/penalty fraction remains distinguishable from a zero Canvas score.

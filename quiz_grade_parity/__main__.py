@@ -1,11 +1,14 @@
 """Exhaustive one-response comparison, with a deterministic first witness."""
 import argparse
+from collections import Counter, defaultdict
+from html import escape
 import json
+import os
 import sys
-from collections import defaultdict
 from pathlib import Path
 from xml.etree.ElementTree import ParseError
 
+from . import VERSION
 from .inputs import Unsupported, read
 from .scoring import EPS, LIMIT, compare, grade
 
@@ -32,7 +35,18 @@ def report(args):
     rows = [] if errors else [compare(stem.rstrip("\x00"), *pair) for stem, pair in groups.items()]
     code = 2 if errors or any(r["status"] == "unsupported" for r in rows) else int(
         any(r["status"] == "different" for r in rows))
-    return dict(scope=SCOPE, tolerance=float(EPS), errors=errors, questions=rows, exit_code=code)
+    by_status = Counter(r["status"] for r in rows)
+    summary = {
+        "total": len(rows),
+        "same": by_status["same"],
+        "different": by_status["different"],
+        "unsupported": by_status["unsupported"],
+        "total_combinations": sum(r.get("combinations") or 0 for r in rows),
+        "total_differences": sum(r.get("differences") or 0 for r in rows),
+        "errors": len(errors),
+    }
+    return dict(scope=SCOPE, tolerance=float(EPS), errors=errors, questions=rows,
+                summary=summary, exit_code=code)
 
 
 def render(data):
@@ -55,6 +69,54 @@ def render(data):
                   "Moodle {moodle[score]:.12g} ({moodle[state]})".format(**example))
 
 
+def _md_cell(value):
+    text = escape(str(value), quote=True)
+    text = text.replace("\\", "\\\\").replace("|", "\\|").replace("`", "\\`")
+    return text.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
+
+
+def render_markdown(data):
+    lines = [
+        "# Quiz Grade Parity", "",
+        f"Questions: {data['summary']['total']} · same: {data['summary']['same']} · "
+        f"different: {data['summary']['different']} · unsupported: {data['summary']['unsupported']}",
+        "",
+    ]
+    if data["errors"]:
+        lines.extend(["## Input errors", ""] + [f"- {_md_cell(e)}" for e in data["errors"]] + [""])
+    lines.extend([
+        "| Status | Question | Mode | Combinations | Differences | First example |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ])
+    for row in data["questions"]:
+        example = next(iter(row.get("examples", {}).values()), None)
+        detail = ("selected=" + ", ".join(example["selected"])
+                  if example else "; ".join(row.get("issues", [])[:1]))
+        lines.append(f"| {_md_cell(row['status'])} | {_md_cell(row['question'])} "
+                     f"| {_md_cell(row.get('mode', '—'))} | {row.get('combinations') or 0} "
+                     f"| {row.get('differences') if row.get('differences') is not None else 0} "
+                     f"| {_md_cell(detail)} |")
+    return "\n".join(lines) + "\n"
+
+
+def write_new(path, text):
+    data = text.encode("utf-8")
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+    info = os.fstat(fd)
+    complete = False
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(data)
+        complete = True
+    finally:
+        if not complete:
+            try:
+                if os.path.samestat(info, os.stat(path, follow_symlinks=False)):
+                    os.unlink(path)
+            except OSError:
+                pass
+
+
 def main():
     parser = argparse.ArgumentParser(
         prog=PROGRAM, description=SCOPE, allow_abbrev=False,
@@ -68,11 +130,20 @@ def main():
     parser.add_argument("canvas", help="unpacked Classic assessment XML")
     parser.add_argument("moodle", help="Moodle question bank XML re-export")
     parser.add_argument("--json", action="store_true", help="write a JSON report")
+    parser.add_argument("--markdown", metavar="NEW.md",
+                        help="also write a new Markdown report (never overwrites)")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     if len(sys.argv) == 1:
         parser.print_help(sys.stderr)
         return 2
     args = parser.parse_args()
     data = report(args)
+    if args.markdown:
+        try:
+            write_new(args.markdown, render_markdown(data))
+        except OSError as error:
+            print(f"ERROR cannot write Markdown report ({error.strerror or 'I/O error'}).", file=sys.stderr)
+            return 2
     if args.json:
         print(json.dumps(data, ensure_ascii=False, indent=2))
     else:
