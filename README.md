@@ -84,3 +84,8 @@ Version **1.1.0** adds a `summary` object to `--json` (`total`, `same`, `differe
 ## 1.2.0: question-level CSV and threshold gate
 
 Add `--items-csv NEW.csv` (or both `--items-csv` and `--markdown NEW.md`) to write reports exclusively as new files using multi-target preflight and same-directory hard-link publication: existing files/symlinks are never overwritten and a failed export exits `2` with empty stdout leaving none of the requested files behind. CSV uses UTF-8 BOM, CRLF and `'` prefixes for formula-leading text. Add `--max-diff N` (non-negative integer) to exit `0` when `summary.total_differences <= N` and `1` above it; exit code `2` always wins. JSON `exit_code` matches the process exit code, and without the new flags output and exit codes are unchanged.
+
+
+## 1.3.0: JUnit XML report and summary-only stdout
+
+Add `--junit NEW.xml` to write a JUnit XML report exclusively to a new `.xml` file using the shared multi-target preflight/atomic publish/rollback pipeline (`same` rows pass, `different` emit `<failure>`, `unsupported` emit `<skipped>`; file-level input errors go to `<system-err>` with `errors="0"` while process exit stays `2`). `--max-diff` still gates the process exit code without altering real XML failure counts. Add `--summary-only` to print only the JSON `summary` object to stdout (files still keep full reports). Default outputs and exit codes without these flags are unchanged.

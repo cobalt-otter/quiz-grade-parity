@@ -1,3 +1,3 @@
 """Compare Canvas Classic and Moodle multichoice grading rules."""
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"

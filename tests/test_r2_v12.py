@@ -1,4 +1,4 @@
-"""Tests for 1.2.0: --items-csv atomic export and --max-diff threshold gating."""
+"""Tests for 1.3.0: --items-csv atomic export and --max-diff threshold gating."""
 import csv
 import errno
 import io
@@ -41,8 +41,8 @@ class R2V12Tests(unittest.TestCase):
     def test_version_is_1_2_0(self):
         run = cli("--version")
         self.assertEqual(run.returncode, 0)
-        self.assertIn("1.2.0", run.stdout)
-        self.assertEqual(VERSION, "1.2.0")
+        self.assertIn("1.3.0", run.stdout)
+        self.assertEqual(VERSION, "1.3.0")
 
     def test_csv_exact_rows_and_columns_for_changed_example(self):
         with tempfile.TemporaryDirectory() as folder:

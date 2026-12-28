@@ -75,6 +75,6 @@ def test_markdown_escapes_cells():
 def test_version_flag_exits_zero():
     parser_run = run_cli("--version")
     assert parser_run.returncode == 0
-    assert "1.2.0" in parser_run.stdout
+    assert "1.3.0" in parser_run.stdout
     from quiz_grade_parity import VERSION
-    assert VERSION == "1.2.0"
+    assert VERSION == "1.3.0"
