@@ -1,10 +1,14 @@
 """Exhaustive one-response comparison, with a deterministic first witness."""
 import argparse
 from collections import Counter, defaultdict
+import csv
+import errno
 from html import escape
+import io
 import json
 import os
 import sys
+import tempfile
 from pathlib import Path
 from xml.etree.ElementTree import ParseError
 
@@ -117,6 +121,100 @@ def write_new(path, text):
                 pass
 
 
+
+CSV_COLUMNS = (
+    "question", "status", "mode", "combinations", "differences",
+    "full_credit_changes", "other_score_changes", "state_changes", "issues",
+)
+
+
+def _csv_cell(value):
+    if value is None:
+        return ""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    text = str(value)
+    probe = text.lstrip(" \t\r\n")
+    if text[:1] in ("=", "+", "-", "@", "\t", "\r") or probe[:1] in ("=", "+", "-", "@"):
+        return "'" + text
+    return text
+
+
+def render_items_csv(data):
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, lineterminator="\r\n")
+    writer.writerow(CSV_COLUMNS)
+    for row in data["questions"]:
+        writer.writerow([
+            _csv_cell(row.get("question", "")),
+            _csv_cell(row.get("status", "")),
+            _csv_cell(row.get("mode", "")),
+            _csv_cell(row.get("combinations")),
+            _csv_cell(row.get("differences")),
+            _csv_cell(row.get("full_credit_changes")),
+            _csv_cell(row.get("other_score_changes")),
+            _csv_cell(row.get("state_changes")),
+            _csv_cell("; ".join(row.get("issues") or [])),
+        ])
+    return "\ufeff" + buffer.getvalue()
+
+
+def _non_negative_int(text):
+    try:
+        value = int(text, 10)
+    except ValueError:
+        raise argparse.ArgumentTypeError("expected a non-negative integer") from None
+    if value < 0:
+        raise argparse.ArgumentTypeError("expected a non-negative integer")
+    return value
+
+
+def write_many_new(targets):
+    """Publish (label, path, text) triples exclusively and atomically, or none."""
+    abs_paths = [os.path.abspath(path) for _, path, _ in targets]
+    if len(set(abs_paths)) != len(abs_paths):
+        raise FileExistsError(errno.EEXIST, "duplicate output target", targets[0][1])
+    for _, path, _ in targets:
+        if os.path.lexists(path):
+            raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), path)
+    staged = []
+    published = []
+    try:
+        for _, path, text in targets:
+            parent = os.path.dirname(os.path.abspath(path))
+            fd, tmp = tempfile.mkstemp(prefix=".quiz-grade-parity-", dir=parent)
+            try:
+                with os.fdopen(fd, "wb") as stream:
+                    stream.write(text.encode("utf-8"))
+                    stream.flush()
+                    os.fsync(stream.fileno())
+            except BaseException:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+                raise
+            info = os.stat(tmp, follow_symlinks=False)
+            staged.append((tmp, info))
+            os.link(tmp, path)
+            published.append((path, info))
+    except BaseException:
+        for path, info in reversed(published):
+            try:
+                if os.path.samestat(info, os.stat(path, follow_symlinks=False)):
+                    os.unlink(path)
+            except OSError:
+                pass
+        raise
+    finally:
+        for tmp, info in staged:
+            try:
+                if os.path.samestat(info, os.stat(tmp, follow_symlinks=False)):
+                    os.unlink(tmp)
+            except OSError:
+                pass
+
+
 def main():
     parser = argparse.ArgumentParser(
         prog=PROGRAM, description=SCOPE, allow_abbrev=False,
@@ -132,17 +230,32 @@ def main():
     parser.add_argument("--json", action="store_true", help="write a JSON report")
     parser.add_argument("--markdown", metavar="NEW.md",
                         help="also write a new Markdown report (never overwrites)")
+    parser.add_argument("--items-csv", metavar="NEW.csv",
+                        help="also write a new question-level CSV report (UTF-8 BOM, never overwrites)")
+    parser.add_argument("--max-diff", type=_non_negative_int, metavar="N", default=None,
+                        help="exit 0 when total_differences <= N (otherwise 1; exit 2 errors still win)")
     parser.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     if len(sys.argv) == 1:
         parser.print_help(sys.stderr)
         return 2
     args = parser.parse_args()
+    if args.items_csv and not args.items_csv.endswith(".csv"):
+        print("ERROR --items-csv requires a filename ending in .csv.", file=sys.stderr)
+        return 2
     data = report(args)
+    if args.max_diff is not None and data["exit_code"] != 2:
+        data["exit_code"] = int(data["summary"]["total_differences"] > args.max_diff)
+    targets = []
     if args.markdown:
+        targets.append(("Markdown report", args.markdown, render_markdown(data)))
+    if args.items_csv:
+        targets.append(("report", args.items_csv, render_items_csv(data)))
+    if targets:
         try:
-            write_new(args.markdown, render_markdown(data))
+            write_many_new(targets)
         except OSError as error:
-            print(f"ERROR cannot write Markdown report ({error.strerror or 'I/O error'}).", file=sys.stderr)
+            kind = "Markdown report" if args.markdown and not args.items_csv else "report"
+            print(f"ERROR cannot write {kind} ({error.strerror or 'I/O error'}).", file=sys.stderr)
             return 2
     if args.json:
         print(json.dumps(data, ensure_ascii=False, indent=2))

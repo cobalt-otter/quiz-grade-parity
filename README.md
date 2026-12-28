@@ -80,3 +80,7 @@ Tested on macOS 27.2.1 arm64 with CPython 3.9.6 using synthetic XML. No live Can
 
 
 Version **1.1.0** adds a `summary` object to `--json` (`total`, `same`, `different`, `unsupported`, `total_combinations`, `total_differences`, `errors`), a `--version` flag, and an optional `--markdown NEW.md` file output (escaped Markdown table; written before stdout; existing files are never overwritten and write failure exits 2 with empty stdout). Exit codes `0`/`1`/`2` and existing JSON keys are unchanged. Single-choice scores are compared without clamping so a negative Moodle partial/penalty fraction remains distinguishable from a zero Canvas score.
+
+## 1.2.0: question-level CSV and threshold gate
+
+Add `--items-csv NEW.csv` (or both `--items-csv` and `--markdown NEW.md`) to write reports exclusively as new files using multi-target preflight and same-directory hard-link publication: existing files/symlinks are never overwritten and a failed export exits `2` with empty stdout leaving none of the requested files behind. CSV uses UTF-8 BOM, CRLF and `'` prefixes for formula-leading text. Add `--max-diff N` (non-negative integer) to exit `0` when `summary.total_differences <= N` and `1` above it; exit code `2` always wins. JSON `exit_code` matches the process exit code, and without the new flags output and exit codes are unchanged.
